@@ -131,25 +131,27 @@ function onFormSubmit(e) {
       // ── Sequential Flow ──────────────────────────────────
       const isApproved = !result.includes('ไม่ผ่าน') && result.includes('ผ่าน');
       const isRejected = result.includes('ไม่ผ่าน') || result.includes('Reject');
+      const isOnHold   = result.includes('รอข้อมูล') || result.includes('On Hold');
 
       if (isReviewer) {
         if (isApproved && approverEmail) {
           // Reviewer ผ่าน → ส่งให้ Approver
           sendApproverNotification(reportNo, data[i]);
-        } else if (isRejected) {
-          // Reviewer ไม่ผ่าน → ส่งกลับผู้จัดทำ
+        } else if (isRejected || isOnHold) {
+          // Reviewer ไม่ผ่าน / รอข้อมูล → ส่งกลับผู้จัดทำ + แจ้ง CC
           const target = preparedEmail || rejectEmail;
           if (target) sendRejectionEmail(reportNo, role, comment, target, data[i]);
+          sendCCRejectionUpdate(reportNo, role, result, comment, data[i]);
         }
       } else {
         // Approver
         if (isApproved) {
-          // Approver อนุมัติ → ส่ง CC List (FYI)
-          sendCCNotification(reportNo, data[i]);
-        } else if (isRejected) {
-          // Approver ไม่อนุมัติ → ส่งกลับผู้จัดทำ
+          // Approver อนุมัติ → ไม่ส่ง CC ซ้ำ (CC ได้รับ FYI ตอนแรกแล้ว)
+        } else if (isRejected || isOnHold) {
+          // Approver ไม่อนุมัติ / รอข้อมูล → ส่งกลับผู้จัดทำ + แจ้ง CC
           const target = preparedEmail || rejectEmail;
           if (target) sendRejectionEmail(reportNo, role, comment, target, data[i]);
+          sendCCRejectionUpdate(reportNo, role, result, comment, data[i]);
         }
       }
       break;
@@ -471,9 +473,10 @@ function sendNotificationEmails(reportNo, d) {
     sendToReporter(subject, reportNo, d);
   }
 
-  // ⚠️ Approver และ CC List จะถูกส่งใน onFormSubmit ตาม Sequential Flow
-  //   Reviewer ผ่าน → Approver
-  //   Approver อนุมัติ → CC List (FYI)
+  // ส่ง CC List ทันทีพร้อมรายงานใหม่ (FYI)
+  sendToCCList(subject, reportNo, d);
+
+  // ⚠️ Approver จะถูกส่งใน onFormSubmit: Reviewer ผ่าน → Approver
 }
 
 function sendToQSHE(subject, reportNo, d) {
@@ -561,11 +564,66 @@ function sendApproverNotification(reportNo, rowData) {
 
 /**
  * Sequential Step 3: Approver อนุมัติ → แจ้ง CC List (FYI)
+ * (ปัจจุบันไม่ใช้แล้ว — CC ได้รับ FYI ตั้งแต่ตอนรายงานใหม่)
  */
 function sendCCNotification(reportNo, rowData) {
   const d = rowToD(rowData);
   const subject = `[อนุมัติแล้ว] รายงานอุบัติการณ์ ${reportNo} — ${d.project}`;
   sendToCCList(subject, reportNo, d);
+}
+
+/**
+ * แจ้ง CC List เมื่อมีการตีกลับ (ไม่ผ่าน / รอข้อมูล)
+ */
+function sendCCRejectionUpdate(reportNo, role, result, comment, rowData) {
+  const project = rowData[3] || '';
+  const resultColor = result.includes('ไม่ผ่าน') ? '#d62828' : '#e76f00';
+  const subject = `[อัปเดต] รายงานอุบัติการณ์ ${reportNo} — ${role}: ${result}`;
+
+  const directRecipients = [
+    (CONFIG.REVIEWER_EMAIL || '').toLowerCase(),
+    (String(rowData[25] || '')).toLowerCase(), // Reviewer email
+    (String(rowData[27] || '')).toLowerCase(), // Approver email
+  ].filter(Boolean);
+
+  const filteredCC = CC_EMAILS_LIST.filter(
+    email => !directRecipients.includes(email.toLowerCase())
+  );
+  if (filteredCC.length === 0) return;
+
+  const body = `
+<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8">
+<style>
+  body{font-family:'Sarabun',Arial,sans-serif;background:#f0f4f8;margin:0;padding:20px}
+  .card{max-width:560px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.1)}
+  .header{background:linear-gradient(135deg,#1a3a5c,#0d2137);color:#fff;padding:22px 28px}
+  .header h1{margin:0;font-size:17px}
+  .body{padding:24px 28px;font-size:14px}
+  .badge{display:inline-block;background:${resultColor};color:#fff;font-weight:700;padding:5px 16px;border-radius:20px;font-size:14px;margin:12px 0}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}
+  td{padding:9px 10px;border-bottom:1px solid #eee;vertical-align:top}
+  td:first-child{font-weight:600;color:#1a3a5c;width:40%}
+  .footer{background:#f8f9fa;padding:12px 28px;font-size:11px;color:#aaa;text-align:center}
+</style></head><body>
+<div class="card">
+  <div class="header"><h1>อัปเดตรายงานอุบัติการณ์ — แจ้งเพื่อทราบ</h1></div>
+  <div class="body">
+    <p>รายงาน <strong>${reportNo}</strong> มีการอัปเดตสถานะ</p>
+    <div class="badge">${role}: ${result}</div>
+    <table>
+      <tr><td>โครงการ</td><td>${project}</td></tr>
+      <tr><td>หมายเหตุ</td><td>${comment || '-'}</td></tr>
+    </table>
+  </div>
+  <div class="footer">ระบบ Incident Report — Design by Chakhrit</div>
+</div></body></html>`;
+
+  GmailApp.sendEmail(filteredCC[0], subject, '', {
+    htmlBody: body,
+    name: 'Incident Report System',
+    replyTo: CONFIG.REVIEWER_EMAIL,
+    cc: filteredCC.slice(1).join(','),
+  });
 }
 
 /**
