@@ -580,15 +580,19 @@
     </div>
     <div class="section-body">
       <div class="row g-3">
-        <div class="col-md-5">
+        <div class="col-md-4">
           <label class="form-label">ชื่อ-นามสกุล (Full Name) <span class="required-star">*</span></label>
           <input type="text" class="form-control" name="preparedByName" placeholder="ชื่อ-นามสกุล" required>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label class="form-label">ตำแหน่ง (Position)</label>
           <input type="text" class="form-control" name="preparedByPosition" placeholder="เช่น หัวหน้าช่างอาคาร">
         </div>
         <div class="col-md-3">
+          <label class="form-label">อีเมลผู้จัดทำ <span class="required-star">*</span></label>
+          <input type="email" class="form-control" name="preparedByEmail" placeholder="email@example.com" required>
+        </div>
+        <div class="col-md-2">
           <label class="form-label">วันที่จัดทำรายงาน</label>
           <input type="date" class="form-control" name="preparedDate" id="preparedDate">
         </div>
@@ -614,8 +618,8 @@
             <div class="approval-step-title">ผู้ตรวจสอบ (Reviewed By)</div>
             <div class="approval-step-sub">ผู้จัดการอาคาร / ผู้จัดการนิติบุคคลฯ — Auto-fill จากโครงการที่เลือก</div>
             <div class="row g-2">
-              <div class="col-md-6"><input type="text" class="form-control" name="reviewedByName" placeholder="เลือกโครงการเพื่อ auto-fill"></div>
-              <div class="col-md-6"><input type="email" class="form-control" name="reviewedByEmail" placeholder="อีเมลสำหรับแจ้งเตือน"></div>
+              <div class="col-md-6"><input type="text" class="form-control" name="reviewedByName" id="reviewedByName" placeholder="เลือกโครงการเพื่อ auto-fill"></div>
+              <div class="col-md-6"><input type="email" class="form-control" name="reviewedByEmail" id="reviewedByEmail" placeholder="อีเมลสำหรับแจ้งเตือน (บังคับเมื่อกรอกชื่อ)"></div>
             </div>
             <p class="hint" style="margin-top:6px">ข้อมูลจะถูกกรอกอัตโนมัติเมื่อเลือกโครงการ — แก้ไขได้ถ้าจำเป็น</p>
           </div>
@@ -1025,6 +1029,18 @@ function showToast(message,type=''){
   toast.className=`toast-msg ${type}`;toast.textContent=message;
   container.appendChild(toast);setTimeout(()=>toast.remove(),4000);
 }
+
+// Reviewer email บังคับเมื่อกรอกชื่อ Reviewer
+(function(){
+  const nameInput  = document.getElementById('reviewedByName');
+  const emailInput = document.getElementById('reviewedByEmail');
+  if (!nameInput || !emailInput) return;
+  function updateRequired(){
+    emailInput.required = nameInput.value.trim().length > 0;
+  }
+  nameInput.addEventListener('input', updateRequired);
+  updateRequired();
+})();
 </script>
 </body>
 </html>
